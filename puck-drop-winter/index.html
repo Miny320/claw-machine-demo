@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#D0D8F4">
+<meta name="theme-color" content="#27488A">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="Winter puck drop reward game. Move the puck, let it go, and watch it bounce down to a prize slot.">
@@ -16,7 +16,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #D0D8F4;
+    background: #27488A;
     overscroll-behavior: none;
   }
   body {
@@ -86,12 +86,12 @@
     moveSpeed: 2600,          // puck speed with the arrow keys (board units per second)
     moveAccel: 13000,         // how quickly it speeds up and stops
     sound: true,              // sound is on at the start (the player can mute it)
-    startMessage: 'Move the puck, then let go!',
+    startMessage: 'Slide me, then let go!',     // the puck says this before the first drop of a turn
     scoreLabel: 'SCORE',
-    totalLabel: 'YOUR SCORE',
-    winMessage: 'Brrrilliant!',     // at the end of a turn
-    zeroMessage: 'Try again!',      // at the end of a turn that scored nothing
-    againLabel: 'Play again'
+    totalLabel: 'TOTAL',
+    winMessage: 'ICE WORK!',        // on the results board at the end of a turn
+    zeroMessage: 'OH SNOW!',        // the same, when the turn scored nothing
+    againLabel: 'PLAY AGAIN'
   };
 
   // ------------------------------------------------------------------
@@ -324,22 +324,26 @@
   var DEBUG = /debug/.test(window.location.hash || '');   // add #debug to the address to see what the puck can hit
 
   // ------------------------------------------------------------------
-  // 5. Colours
+  // 5. The theme: colours and the look of the scene.
+  //    A new theme changes this block, the texts in SETTINGS and the pictures.
   // ------------------------------------------------------------------
-  // Winter: the blues of the board picture, with white and a little gold.
-  var INK = '#0E0E16';
+  // Winter: an ice arena under an evening sky. Panels and buttons are blocks
+  // of ice, and the score is shown on a scoreboard with lit digits.
+  var INK = '#0B1020';
   var COL = {
-    page: '#D0D8F4',
-    white: '#FFFFFF',
-    gold: '#FFD84A',
-    pale: '#C6EAFD',
-    go: '#5F89B8', goDark: '#456C99',
+    skyTop: '#27488A', skyBottom: '#86BBE8',       // the sky behind the board
+    hillFar: '#A4CDEE', hillNear: '#D3ECFB',       // snowy hills at the bottom of the page
+    snow: '#FFFFFF',
+    ice: '#AAE6FA', iceDark: '#74BBD6',            // panels and buttons
+    navy: '#12244A', deep: '#0A1630',              // the dark screens of the scoreboards
+    led: '#8CF0FF', ledGlow: 'rgba(140, 240, 255, 0.24)', ledOff: 'rgba(140, 240, 255, 0.11)',
+    gold: '#FFD84A', goldDark: '#E2A500', goldPale: '#FFF3B8',
+    white: '#FFFFFF', grey: '#B9CBE0',
+    frost: '232, 246, 255',                        // the veil behind the results board (red, green, blue)
     puck: '#168ED0'
   };
-  var CONFETTI = ['#81D1E2', '#E0B1ED', '#F4E590', '#AEC4F9', '#B593F9', '#FFFFFF'];
-  var CONFETTI_STAR = ['#F4E590', '#FFFFFF', '#E0B1ED'];
-  var CONFETTI_SNOW = ['#FFFFFF', '#D9F2FF', '#AEC4F9'];
-  var CONFETTI_GOLD = ['#FFD84A', '#FFE98A', '#FFFFFF'];
+  var SPARK_STAR = ['#FFD84A', '#FFFFFF', '#FFE98A'];
+  var SPARK_SNOW = ['#FFFFFF', '#DDF6FF', '#AAE6FA'];
 
   // ------------------------------------------------------------------
   // 6. Drawing helpers
@@ -372,10 +376,12 @@
     if (fill) { c.fillStyle = fill; c.fill(); }
     if (stroke) { c.strokeStyle = stroke; c.lineWidth = width; c.stroke(); }
   }
-  function starPath(c, x, y, r, k) {
+  // A star with `n` points. k is how deep the notches are (0 to 1).
+  function starPath(c, x, y, r, k, n) {
+    n = n || 5;
     c.beginPath();
-    for (var i = 0; i < 10; i++) {
-      var a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * k : r;
+    for (var i = 0; i < n * 2; i++) {
+      var a = -Math.PI / 2 + i * Math.PI / n, q = i % 2 ? r * k : r;
       if (i) c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); else c.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
     }
     c.closePath();
@@ -393,66 +399,109 @@
     }
   }
 
-  // Text. The game uses a rounded font when the device has one.
-  var FONT = { weight: 'bold', stack: '"Trebuchet MS", "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif' };
-  function pickFont() {
-    var c = document.createElement('canvas').getContext('2d');
-    var probe = 'Puck Drop 0123 mmwwii';
-    function has(name) {
-      c.font = '48px monospace';
-      var mono = c.measureText(probe).width;
-      c.font = '48px "' + name + '", monospace';
-      var a = c.measureText(probe).width;
-      c.font = '48px serif';
-      var serif = c.measureText(probe).width;
-      c.font = '48px "' + name + '", serif';
-      var b = c.measureText(probe).width;
-      return a !== mono || b !== serif;
-    }
-    var wanted = [
-      { name: 'Arial Rounded MT Bold', weight: 'normal' },
-      { name: 'Chalkboard SE', weight: 'bold' },
-      { name: 'Comic Sans MS', weight: 'bold' }
-    ];
-    for (var i = 0; i < wanted.length; i++) {
-      if (has(wanted[i].name)) {
-        FONT.weight = wanted[i].weight;
-        FONT.stack = '"' + wanted[i].name + '", ' + FONT.stack;
-        return;
-      }
-    }
-  }
-  function font(px) { return FONT.weight + ' ' + px.toFixed(1) + 'px ' + FONT.stack; }
-  // Centred text with an optional outline. Shrinks to fit maxW.
-  function drawText(c, str, x, y, px, fill, stroke, width, maxW) {
+  // Text: a heavy, plain font. Every device has one of these.
+  var FONT = '"Arial Black", "Segoe UI Black", "Avenir Next", "Helvetica Neue", Roboto, "Noto Sans", Arial, sans-serif';
+  function font(px) { return '900 ' + px.toFixed(1) + 'px ' + FONT; }
+  function textWidth(c, str, px) { c.font = font(px); return c.measureText(str).width; }
+  // One line of text in one colour. Shrinks to fit maxW.
+  function label(c, str, x, y, px, fill, maxW, align) {
     c.font = font(px);
     if (maxW) {
       var w = c.measureText(str).width;
-      if (w > maxW) {
-        var k = maxW / w;
-        px *= k;
-        if (width) width = Math.max(width * k, width * 0.7);
-        c.font = font(px);
-      }
+      if (w > maxW) { px *= maxW / w; c.font = font(px); }
     }
-    c.textAlign = 'center';
+    c.textAlign = align || 'center';
     c.textBaseline = 'middle';
+    c.fillStyle = fill;
+    c.fillText(str, x, y + px * 0.04);
+  }
+
+  // A block of ice with a dark outline: the look of every panel and button.
+  function icePanel(c, x, y, w, h, r, lw, fill) {
+    rr(c, x, y, w, h, r);
+    paint(c, fill || COL.ice, null, 0);
+    c.save();
+    rr(c, x, y, w, h, r);
+    c.clip();
+    c.fillStyle = 'rgba(255, 255, 255, 0.5)';        // light along the top
+    c.fillRect(x, y, w, h * 0.3);
+    c.fillStyle = 'rgba(30, 100, 150, 0.2)';         // shade along the bottom
+    c.fillRect(x, y + h * 0.8, w, h * 0.2);
+    c.restore();
+    rr(c, x, y, w, h, r);
+    paint(c, null, INK, lw);
+  }
+  // Snow lying on the top edge of a panel. t is how thick it is.
+  function snowCap(c, x, y, w, t, lw) {
+    var n = 28, i, u, k;
+    c.beginPath();
+    for (i = 0; i <= n; i++) {             // the top of the snow, left to right
+      u = i / n;
+      k = Math.min(1, Math.sqrt(Math.min(u, 1 - u) * 16));
+      var up = t * (0.8 + 0.28 * Math.sin(u * 9.4 + 0.8) + 0.12 * Math.sin(u * 23 + 2)) * k;
+      if (i) c.lineTo(x + u * w, y - up); else c.moveTo(x + u * w, y - up);
+    }
+    for (i = n; i >= 0; i--) {             // the underside, with soft drips
+      u = i / n;
+      k = Math.min(1, Math.sqrt(Math.min(u, 1 - u) * 16));
+      c.lineTo(x + u * w, y + t * (0.3 + 0.26 * Math.sin(u * 14 + 2.1)) * k);
+    }
+    c.closePath();
     c.lineJoin = 'round';
-    if (stroke) { c.strokeStyle = stroke; c.lineWidth = width; c.strokeText(str, x, y); }
-    if (fill) { c.fillStyle = fill; c.fillText(str, x, y); }
+    paint(c, COL.snow, INK, lw);
+  }
+
+  // Scoreboard digits made of seven bars, drawn in code.
+  // Bars: 0 top, 1 top right, 2 bottom right, 3 bottom, 4 bottom left, 5 top left, 6 middle.
+  var BARS = [0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F];
+  function barPath(c, x, y, w, h, i) {
+    var t = h * 0.07, g = h * 0.085;
+    var x0 = x + t, x1 = x + w - t, y0 = y + t, ym = y + h / 2, y1 = y + h - t;
+    if (i === 0) { c.moveTo(x0 + g, y0); c.lineTo(x1 - g, y0); }
+    else if (i === 1) { c.moveTo(x1, y0 + g); c.lineTo(x1, ym - g); }
+    else if (i === 2) { c.moveTo(x1, ym + g); c.lineTo(x1, y1 - g); }
+    else if (i === 3) { c.moveTo(x0 + g, y1); c.lineTo(x1 - g, y1); }
+    else if (i === 4) { c.moveTo(x0, ym + g); c.lineTo(x0, y1 - g); }
+    else if (i === 5) { c.moveTo(x0, y0 + g); c.lineTo(x0, ym - g); }
+    else { c.moveTo(x0 + g, ym); c.lineTo(x1 - g, ym); }
+  }
+  function ledWidth(h, places) { return (places - 1) * h * 0.7 + h * 0.54; }
+  // A number with `places` digits. x and y are the top left corner, h is the height of a digit.
+  function drawLed(c, value, x, y, h, places, colour) {
+    var str = String(Math.max(0, Math.round(value))), w = h * 0.54, step = h * 0.7, d, s, i, bits;
+    while (str.length > places) places++;
+    c.lineCap = 'round';
+    c.strokeStyle = COL.ledOff;                 // the bars that are off still show a little
+    c.lineWidth = h * 0.12;
+    c.beginPath();
+    for (d = 0; d < places; d++) for (s = 0; s < 7; s++) barPath(c, x + d * step, y, w, h, s);
+    c.stroke();
+    c.beginPath();
+    for (d = 0; d < places; d++) {
+      i = str.length - places + d;
+      if (i < 0) continue;
+      bits = BARS[str.charCodeAt(i) - 48] || 0;
+      for (s = 0; s < 7; s++) if (bits & (1 << s)) barPath(c, x + d * step, y, w, h, s);
+    }
+    c.strokeStyle = COL.ledGlow;                // a soft glow, then the bright bar
+    c.lineWidth = h * 0.27;
+    c.stroke();
+    c.strokeStyle = colour || COL.led;
+    c.lineWidth = h * 0.12;
+    c.stroke();
   }
 
   // ------------------------------------------------------------------
   // 7. Canvas and screen layout
   // ------------------------------------------------------------------
   var canvas, ctx;
-  var back = document.createElement('canvas');    // the board with its pegs: it never moves
+  var sky = document.createElement('canvas');       // the sky and the hills: they never move
+  var boardLayer = document.createElement('canvas'); // the board with its pegs
   var art = { board: null, front: null, peg: null, puck: null };          // the pictures
   var sprite = { front: null, peg: null, puck: null };                    // the same, at the size they are shown
   var view = { w: 0, h: 0, cw: 0, ch: 0, dprSeen: 1, dpr: 1, s: 1, ox: 0, oy: 0, bx: 0, by: 0, fx: 0, fy: 0, hud: null, quality: 1 };
   var needResize = true;
   var PEG_W = 0, PEG_H = 0, PUCK_W = 0, PUCK_H = 0;      // drawn sizes in board units
-  var UI = 1;                                            // one "interface unit" in board units
 
   // Full screen support differs between browsers.
   var fsRoot = document.documentElement;
@@ -522,10 +571,10 @@
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
 
-    // A strip along the top holds the pucks that are left, the score and the
-    // corner buttons. The board fills the rest.
+    // A strip along the top holds the tray with the pucks and the scoreboard,
+    // with a pennant in each corner. The board fills the rest.
     var u = clamp(Math.min(w, h) * 0.085, 44, 120);
-    var m = Math.round(u * 0.22);
+    var m = Math.round(u * 0.24);
     var strip = u + 2 * m;
     var pad = Math.max(6, Math.round(Math.min(w, h) * 0.012));
     var s = Math.min((w - 2 * pad) / GEO.w, (h - strip - pad) / GEO.h);
@@ -536,26 +585,83 @@
     view.by = Math.round((strip + (h - strip - pad - GEO.h * s) / 2) * dpr);
     view.ox = view.bx / dpr;
     view.oy = view.by / dpr;
-    var d = u * 0.74;         // size of a puck in the strip
-    view.hud = {
-      u: u, m: m, strip: strip, d: d,
-      puckX: m + d / 2, puckStep: d * 1.12,
-      sound: { x: w - m - u / 2, y: m + u / 2, r: u / 2 },
-      full: fsOk ? { x: w - m - u * 1.5 - m * 0.7, y: m + u / 2, r: u / 2 } : null
-    };
+
+    var cy = m + u / 2, lw = Math.max(2, u * 0.055);
+    // Two pennants hang from the top edge: sound on the left, full screen on the right.
+    // x is the middle of a pennant, y the middle of its picture, h how far it hangs down.
+    var pw = u * 0.92, ph = u * 1.26;
+    var sound = { x: m + pw / 2, y: ph * 0.47, w: pw, h: ph };
+    var full = fsOk ? { x: w - m - pw / 2, y: ph * 0.47, w: pw, h: ph } : null;
+    // Between them, side by side and centred: the tray with the pucks and the scoreboard.
+    var th = u * 0.8, d = th * 0.72, step = d * 1.16, tw = th + (SETTINGS.pucks - 1) * step, gap = m * 0.8;
+    var room = w - 2 * (m + pw + m) - tw - gap;        // what is left for the scoreboard
+    var ledH = u * 0.5, withLabel = true, dw = u * 4.25, k = 1;
+    if (dw > room) { withLabel = false; dw = u * 2.5; }
+    if (dw > room) { k = Math.max(0.3, room / dw); dw *= k; ledH *= k; }
+    var dh = u * (k < 1 ? Math.max(0.55, k) : 1);
+    var gx = (w - tw - gap - dw) / 2;
+    var tray = { x: gx, y: cy - th / 2, w: tw, h: th, d: d, step: step };
+    var dcx = gx + tw + gap + dw / 2;
+    var padIn = dh * 0.14;
+    var disp = { x: dcx - dw / 2, y: cy - dh / 2, w: dw, h: dh, pad: padIn, label: withLabel,
+      ledH: ledH, ledX: dcx + dw / 2 - padIn * 2.4 - ledWidth(ledH, 5), ledY: cy - ledH / 2 };
+    view.hud = { u: u, m: m, strip: strip, lw: lw, tray: tray, sound: sound, full: full, disp: disp };
     buildLayers();
+  }
+
+  // Random numbers that come out the same every time, so the stars do not jump when the window changes.
+  var seedNow = 1;
+  function seeded() {
+    seedNow = (seedNow * 16807) % 2147483647;
+    return seedNow / 2147483647;
+  }
+  // The scene behind the board: sky, stars and two snowy hills.
+  function paintSky(b, w, h) {
+    var g = b.createLinearGradient(0, 0, 0, h), i, x;
+    g.addColorStop(0, COL.skyTop);
+    g.addColorStop(1, COL.skyBottom);
+    b.fillStyle = g;
+    b.fillRect(0, 0, w, h);
+    seedNow = 11;
+    var unit = Math.min(w, h);
+    for (i = 0; i < 54; i++) {
+      var sx = seeded() * w, sy = seeded() * h * 0.72, sr = unit * (0.003 + seeded() * 0.006);
+      b.globalAlpha = (0.35 + seeded() * 0.55) * (1 - sy / (h * 0.8));
+      b.fillStyle = COL.white;
+      if (i % 3 === 0) { starPath(b, sx, sy, sr * 2.1, 0.32, 4); b.fill(); }
+      else { circle(b, sx, sy, sr); b.fill(); }
+    }
+    b.globalAlpha = 1;
+    var hills = [[0.74, 0.05, 1.3, 0.4, COL.hillFar], [0.86, 0.045, 2.1, 2.2, COL.hillNear]];
+    for (i = 0; i < hills.length; i++) {
+      b.beginPath();
+      b.moveTo(0, h);
+      for (x = 0; x <= 40; x++) {
+        var ux = x / 40;
+        b.lineTo(ux * w, h * (hills[i][0] + hills[i][1] * Math.sin(ux * Math.PI * hills[i][2] + hills[i][3])));
+      }
+      b.lineTo(w, h);
+      b.closePath();
+      b.fillStyle = hills[i][4];
+      b.fill();
+    }
   }
 
   // The parts that never change are drawn once and reused every frame.
   function buildLayers() {
     var k = view.dpr * view.s, i, p;
-    back.width = canvas.width;
-    back.height = canvas.height;
-    var b = back.getContext('2d', { alpha: false });
+    sky.width = canvas.width;
+    sky.height = canvas.height;
+    var b = sky.getContext('2d', { alpha: false });
     b.setTransform(1, 0, 0, 1, 0, 0);
-    b.fillStyle = COL.page;
-    b.fillRect(0, 0, back.width, back.height);
-    if (art.board) b.drawImage(scaled(art.board, GEO.w * k, GEO.h * k), view.bx, view.by);
+    paintSky(b, sky.width, sky.height);
+
+    boardLayer.width = Math.round(GEO.w * k);
+    boardLayer.height = Math.round(GEO.h * k);
+    b = boardLayer.getContext('2d');
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    b.clearRect(0, 0, boardLayer.width, boardLayer.height);
+    if (art.board) b.drawImage(scaled(art.board, boardLayer.width, boardLayer.height), 0, 0);
     sprite.peg = art.peg ? scaled(art.peg, PEG_W * k, PEG_H * k) : null;
     sprite.puck = art.puck ? scaled(art.puck, PUCK_W * k, PUCK_H * k) : null;
     sprite.front = art.front ? scaled(art.front, GEO.front.w * k, GEO.front.h * k) : null;
@@ -564,11 +670,11 @@
     for (i = 0; i < pegs.length; i++) {
       p = pegs[i];
       if (sprite.peg) {
-        b.drawImage(sprite.peg, Math.round(view.bx + (p.x - PEG_W / 2) * k), Math.round(view.by + (p.y - PEG_H / 2) * k));
+        b.drawImage(sprite.peg, Math.round((p.x - PEG_W / 2) * k), Math.round((p.y - PEG_H / 2) * k));
       } else {
-        useBoard(b);
+        b.setTransform(k, 0, 0, k, 0, 0);
         rr(b, p.x - p.r, p.y - p.h - p.r, p.r * 2, (p.h + p.r) * 2, p.r);
-        paint(b, COL.go, INK, 14);
+        paint(b, COL.iceDark, INK, 14);
         b.setTransform(1, 0, 0, 1, 0, 0);
       }
     }
@@ -578,7 +684,7 @@
   // 8. Sound. Short beeps made in code, so there are no sound files.
   // ------------------------------------------------------------------
   var AudioCtor = window.AudioContext || window.webkitAudioContext;
-  var snd = { ctx: null, out: null, on: SETTINGS.sound, lastTick: -1 };
+  var snd = { ctx: null, out: null, on: SETTINGS.sound, lastTick: -1, lastCount: -1 };
   try {
     var savedSound = window.localStorage.getItem('puckDropSound');
     if (savedSound === '0') snd.on = false;
@@ -626,30 +732,32 @@
   // The pegs ring like a little xylophone, lower and lower on the way down.
   var NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98];
   var sfx = {
-    click: function () { beep(660, 0, 0.06, 'triangle', 0.2); },
+    click: function () { beep(520, 0, 0.07, 'sine', 0.22, 780); },
     drop: function () { beep(880, 0, 0.24, 'sine', 0.12, 330); },
     peg: function (n, vol) { beep(NOTES[clamp(n, 0, NOTES.length - 1)], 0, 0.13, 'triangle', vol); },
     wall: function () { beep(196, 0, 0.07, 'triangle', 0.12, 140); },
     post: function () { beep(262, 0, 0.08, 'triangle', 0.13, 180); },
     thud: function () { beep(150, 0, 0.14, 'sine', 0.36, 70); },
-    zero: function () { beep(392, 0.05, 0.16, 'triangle', 0.2); beep(294, 0.22, 0.3, 'triangle', 0.2); },
-    some: function () { beep(783.99, 0.05, 0.14, 'triangle', 0.2); beep(1046.5, 0.17, 0.28, 'triangle', 0.2); },
+    zero: function () { beep(330, 0.05, 0.18, 'sine', 0.2, 262); beep(247, 0.24, 0.32, 'sine', 0.2, 196); },
+    some: function () { beep(987.77, 0.05, 0.12, 'sine', 0.2); beep(1318.51, 0.15, 0.24, 'sine', 0.18); },
     good: function () {
-      beep(659.25, 0.05, 0.12, 'triangle', 0.2);
-      beep(783.99, 0.16, 0.12, 'triangle', 0.2);
-      beep(1046.5, 0.27, 0.34, 'triangle', 0.22);
+      beep(783.99, 0.05, 0.1, 'sine', 0.2);
+      beep(987.77, 0.14, 0.1, 'sine', 0.2);
+      beep(1567.98, 0.23, 0.3, 'sine', 0.2);
     },
     top: function () {
-      var notes = [1046.5, 1318.51, 1567.98, 2093];
-      for (var i = 0; i < notes.length; i++) beep(notes[i], 0.05 + i * 0.09, 0.22, 'triangle', 0.2);
-      beep(2637, 0.45, 0.5, 'sine', 0.14);
+      var notes = [1174.66, 1479.98, 1760, 2349.32];
+      for (var i = 0; i < notes.length; i++) beep(notes[i], 0.05 + i * 0.08, 0.2, 'triangle', 0.2);
+      beep(2793.83, 0.42, 0.55, 'sine', 0.14);
     },
-    win: function () {
-      var notes = [523.25, 659.25, 783.99, 1046.5];
-      for (var i = 0; i < notes.length; i++) beep(notes[i], i * 0.11, 0.2, 'triangle', 0.22);
-      beep(1318.5, 0.44, 0.6, 'triangle', 0.2);
-      beep(1046.5, 0.44, 0.6, 'sine', 0.15);
-      beep(783.99, 0.44, 0.6, 'sine', 0.12);
+    arrive: function () { beep(1318.51, 0, 0.1, 'sine', 0.14, 1760); },   // the points reach the scoreboard
+    tick: function (n) { beep(659.25 + n * 164.8, 0, 0.09, 'triangle', 0.18); },
+    count: function () { beep(1760, 0, 0.03, 'square', 0.035); },
+    cheer: function () {
+      var notes = [587.33, 739.99, 880, 1174.66, 1479.98];
+      for (var i = 0; i < notes.length; i++) beep(notes[i], i * 0.08, 0.16, 'triangle', 0.2);
+      beep(1760, 0.44, 0.7, 'sine', 0.16);
+      beep(1174.66, 0.44, 0.7, 'sine', 0.13);
     }
   };
   function toggleSound() {
@@ -666,15 +774,21 @@
   // ------------------------------------------------------------------
   var rest = [];           // the pucks that lie in the slots
   var puck = null;         // the puck that is falling
-  var popups = [];         // the "+500" that rises from a slot
-  var confetti = [];
+  var trail = [];          // where the falling puck just was
+  var badges = [];         // the snowball with the points that pops out of a slot
+  var flashes = [];        // a slot that lights up
+  var sparks = [];         // stars and snowflakes of a celebration
+  var flakes = [];         // the snow that falls behind the board
+  var results = [];        // what each puck of this turn scored
   var aimer = { x: 0, v: 0, goalX: null, dropAsked: false };      // the puck that waits at the top
   var game = {
     state: 'aim', t: 0, time: 0, acc: 0,
     left: SETTINGS.pucks,      // pucks still to drop, with the one that waits
-    total: 0, shown: 0,        // the score, and the score on the screen (it counts up)
+    total: 0,                  // the score of this turn
+    credit: 0, shown: 0,       // the points that reached the scoreboard, and the number it shows (it counts up)
     best: 0,                   // the highest number on the board
-    lastAct: -10, played: false, winMsg: '', againAt: 1.1
+    bumpAt: -9, lastAct: -10, played: false,
+    winMsg: '', winStep: 0, cheered: false, againAt: 2.75
   };
 
   function setState(s) {
@@ -689,16 +803,17 @@
   var keys = { left: false, right: false };
   var pointers = {};
 
+  function onPennant(x, y, b) { return Math.abs(x - b.x) <= b.w / 2 + 7 && y <= b.h + 7; }
   // What is under a point of the page?
   function roleAt(cx, cy) {
     var rect = canvas.getBoundingClientRect();
     var x = cx - rect.left, y = cy - rect.top;
     var h = view.hud;
-    if (hyp(x - h.sound.x, y - h.sound.y) <= h.sound.r + 6) return 'sound';
-    if (h.full && hyp(x - h.full.x, y - h.full.y) <= h.full.r + 6) return 'full';
+    if (onPennant(x, y, h.sound)) return 'sound';
+    if (h.full && onPennant(x, y, h.full)) return 'full';
     if (game.state === 'win') {
       var dx = (x - view.ox) / view.s, dy = (y - view.oy) / view.s, a = againBox();
-      var over = Math.abs(dx - a.x) <= a.w / 2 + 14 * UI && Math.abs(dy - a.y) <= a.h / 2 + 14 * UI;
+      var over = Math.abs(dx - a.x) <= a.w / 2 + 90 && Math.abs(dy - a.y) <= a.h / 2 + 90;
       return over && game.t > game.againAt ? 'again' : null;
     }
     if (game.state === 'winOut') return null;
@@ -716,6 +831,10 @@
     for (var id in pointers) if (pointers[id]) return true;
     return false;
   }
+  function holding(role) {
+    for (var id in pointers) if (pointers[id] === role) return true;
+    return false;
+  }
   function pointerDown(id, cx, cy) {
     unlockAudio();
     var role = roleAt(cx, cy);
@@ -728,7 +847,7 @@
     if (isMouse) {
       var role = roleAt(cx, cy);
       // With a mouse the puck follows the pointer, also before the click.
-      if (role === 'board' && !anyDown() && cy > -9000) aimAt(cx);
+      if (role === 'board' && !anyDown()) aimAt(cx);
       canvas.style.cursor = role && role !== 'wait' ? 'pointer' : 'default';
     }
   }
@@ -849,12 +968,14 @@
     if (aimer.x <= AIM_MIN || aimer.x >= AIM_MAX) aimer.v = 0;
     if (aimer.dropAsked && (aimer.goalX === null || Math.abs(aimer.goalX - aimer.x) < 24)) drop();
   }
+  function hoverY() { return SETTINGS.hoverY + Math.sin(game.time * 2.6) * 14; }
   function drop() {
     aimer.dropAsked = false;
     aimer.goalX = null;
     aimer.v = 0;
     puck = newPuck(aimer.x);
     puck.y = hoverY();
+    trail = [];
     game.acc = 0;
     game.left--;
     game.played = true;
@@ -862,7 +983,6 @@
     sfx.drop();
     setState('fall');
   }
-  function hoverY() { return SETTINGS.hoverY + Math.sin(game.time * 2.6) * 14; }
 
   // Sounds and the peg wobble, called by the physics for every real hit.
   PHY.onHit = function (s, hard) {
@@ -881,22 +1001,40 @@
     }
   };
 
+  // The side walls of a slot, a little above its floor.
+  function slotSides(n) {
+    var y = GEO.floors[n] - 200, a, b, p, u;
+    if (n === 0) a = GEO.wallL[GEO.wallL.length - 1][0];
+    else { p = GEO.posts[n - 1]; u = clamp((y - p.y0) / (p.y1 - p.y0), 0, 1); a = lerp(p.x0, p.x1, u) + p.r; }
+    if (n === GEO.posts.length) b = GEO.wallR[GEO.wallR.length - 1][0];
+    else { p = GEO.posts[n]; u = clamp((y - p.y0) / (p.y1 - p.y0), 0, 1); b = lerp(p.x0, p.x1, u) - p.r; }
+    return [a, b];
+  }
+  // The middle of the scoreboard digits, in board units (the points fly there).
+  function scoreSpot() {
+    var d = view.hud.disp;
+    return { x: (d.ledX + ledWidth(d.ledH, 5) / 2 - view.ox) / view.s, y: (d.ledY + d.ledH / 2 - view.oy) / view.s };
+  }
+
   // The falling puck has come to rest in a slot.
   function land() {
     var value = SETTINGS.slotValues[puck.slot] || 0;
     var top = value > 0 && value === game.best;
     rest.push(puck);
+    results.push(value);
     game.total += value;
-    popups.push({
-      text: value > 0 ? '+' + value : '0',
-      x: clamp(slotMiddle(puck.slot), 420, GEO.w - 420), y: SLOT_TOP - 150,
+    flashes.push({ slot: puck.slot, t: 0, top: top, zero: value === 0 });
+    badges.push({
+      value: value, text: value > 0 ? '+' + value : '0',
+      x: clamp(slotMiddle(puck.slot), 460, GEO.w - 460), y: SLOT_TOP - 330,
       t: 0, top: top, zero: value === 0
     });
-    if (top) { sfx.top(); burst(slotMiddle(puck.slot), SLOT_TOP - 100, 46, true); }
+    if (top) { sfx.top(); burst(slotMiddle(puck.slot), SLOT_TOP - 330, 26, true, 1); }
     else if (value === 0) sfx.zero();
     else if (value * 2 >= game.best) sfx.good();
     else sfx.some();
     puck = null;
+    trail = [];
     setState('score');
   }
   function afterScore() {
@@ -904,8 +1042,10 @@
       setState('aim');
     } else {
       game.winMsg = game.total > 0 ? SETTINGS.winMessage : SETTINGS.zeroMessage;
+      game.winStep = 0;
+      game.cheered = false;
+      game.credit = game.total;
       setState('win');
-      if (game.total > 0) { sfx.win(); burst(GEO.w / 2, GEO.h * 0.45, 70, false); }
     }
   }
   function playAgain() {
@@ -915,8 +1055,11 @@
   }
   function newTurn() {
     rest = [];
-    popups = [];
+    badges = [];
+    flashes = [];
+    results = [];
     game.total = 0;
+    game.credit = 0;
     game.shown = 0;
     game.left = SETTINGS.pucks;
     game.played = false;          // the next player sees the hint again
@@ -924,52 +1067,57 @@
     setState('aim');
   }
 
-  function addConfetti(x, y, vx, vy) {
-    var u = Math.random();
-    var kind = u < 0.4 ? 0 : (u < 0.65 ? 1 : 2);   // 0 strip, 1 star, 2 snowflake
-    var cols = [CONFETTI, CONFETTI_STAR, CONFETTI_SNOW][kind];
-    confetti.push({
-      kind: kind,
-      x: x, y: y, vx: vx, vy: vy,
-      w: (12 + Math.random() * 12) * UI, h: (7 + Math.random() * 7) * UI,
-      rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 9,
-      flip: Math.random() * TAU, vf: 5 + Math.random() * 7,
-      col: cols[Math.floor(Math.random() * cols.length)]
-    });
-  }
-  function burst(x, y, count, gold) {
+  // Stars and snowflakes that fly out from a point.
+  function burst(x, y, count, gold, power) {
     for (var i = 0; i < count; i++) {
-      var a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
-      var sp = (380 + Math.random() * 620) * UI;
-      addConfetti(x, y, Math.cos(a) * sp, Math.sin(a) * sp);
-      if (gold && i % 2 === 0) {
-        var p = confetti[confetti.length - 1];
-        p.kind = 1;
-        p.col = CONFETTI_GOLD[i % CONFETTI_GOLD.length];
-      }
+      var a = Math.random() * TAU, sp = (500 + Math.random() * 1900) * power;
+      var kind = Math.random() < 0.55 ? 0 : 1;       // 0 star, 1 snowflake
+      var cols = kind === 0 || gold ? SPARK_STAR : SPARK_SNOW;
+      sparks.push({
+        kind: gold ? 0 : kind,
+        x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 300 * power,
+        size: 38 + Math.random() * 50, rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 6,
+        col: cols[Math.floor(Math.random() * cols.length)],
+        age: 0, life: 0.8 + Math.random() * 0.9
+      });
     }
   }
-  function updateConfetti(dt) {
-    var bottom = (view.h - view.oy) / view.s + 30 * UI, i, p;
-    if (game.state === 'win' && game.total > 0 && confetti.length < 90 && Math.random() < dt * 14) {
-      var x0 = -view.ox / view.s, x1 = (view.w - view.ox) / view.s;
-      addConfetti(lerp(x0, x1, Math.random()), -view.oy / view.s - 20 * UI, (Math.random() - 0.5) * 60 * UI, (120 + Math.random() * 120) * UI);
+  function updateSparks(dt) {
+    var i, p, k = Math.exp(-2.4 * dt);
+    // While the results board shows a score, little stars keep popping around it.
+    if (game.state === 'win' && game.cheered && game.total > 0 && sparks.length < 40 && Math.random() < dt * 6) {
+      var a = Math.random() * TAU;
+      burst(GEO.w / 2 + Math.cos(a) * PANEL.w * 0.6, panelTop() + PANEL.h / 2 + Math.sin(a) * PANEL.h * 0.62, 2, Math.random() < 0.5, 0.3);
     }
-    for (i = confetti.length - 1; i >= 0; i--) {
-      p = confetti[i];
-      p.vy += 620 * UI * dt;
-      p.vx *= Math.exp(-1.6 * dt);
-      p.vy = Math.min(p.vy * Math.exp(-0.9 * dt), 430 * UI);
+    for (i = sparks.length - 1; i >= 0; i--) {
+      p = sparks[i];
+      p.vx *= k;
+      p.vy = p.vy * k + 520 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.rot += p.vr * dt;
-      p.flip += p.vf * dt;
-      if (p.y > bottom) confetti.splice(i, 1);
+      p.age += dt;
+      if (p.age > p.life) sparks.splice(i, 1);
+    }
+  }
+  // The snow behind the board. Positions are fractions of the screen.
+  function makeFlakes() {
+    flakes = [];
+    for (var i = 0; i < 46; i++) {
+      flakes.push({ x: Math.random(), y: Math.random(), r: 0.0022 + Math.random() * 0.0042,
+        v: 0.035 + Math.random() * 0.05, sway: 0.6 + Math.random() * 1.2, ph: Math.random() * TAU });
+    }
+  }
+  function updateFlakes(dt) {
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i];
+      f.y += f.v * dt;
+      if (f.y > 1.03) { f.y = -0.03; f.x = Math.random(); }
     }
   }
 
   function update(dt) {
-    var i;
+    var i, b;
     game.time += dt;
     game.t += dt;
     if (game.state === 'aim') {
@@ -980,19 +1128,51 @@
         stepPuck(puck, rest, Math.random);
         game.acc -= PHY.step;
       }
+      trail.push({ x: puck.x, y: puck.y });
+      if (trail.length > 9) trail.shift();
       if (puck.done) land();
     } else if (game.state === 'score') {
-      if (game.t > (game.left > 0 ? 0.75 : 1.15)) afterScore();
+      if (game.t > (game.left > 0 ? 0.8 : 1.55)) afterScore();
+    } else if (game.state === 'win') {
+      // The results board: one sound for each puck, a count, then the cheer.
+      while (game.winStep < results.length && game.t > 0.7 + game.winStep * 0.28) sfx.tick(game.winStep++);
+      if (game.total > 0 && game.t > 1.65 && game.t < 2.5 && game.time - snd.lastCount > 0.07) {
+        snd.lastCount = game.time;
+        sfx.count();
+      }
+      if (!game.cheered && game.t > 2.55) {
+        game.cheered = true;
+        if (game.total > 0) {
+          sfx.cheer();
+          for (i = 0; i < 4; i++) {
+            burst(GEO.w / 2 + (i % 2 ? 1 : -1) * PANEL.w * 0.5, panelTop() + (i < 2 ? 0.06 : 0.94) * PANEL.h, 11, i % 2 === 0, 1.1);
+          }
+        } else sfx.zero();
+      }
     } else if (game.state === 'winOut') {
       if (game.t > 0.45) newTurn();
     }
-    // The score on the screen counts up to the real score.
-    if (game.shown < game.total) game.shown = Math.min(game.total, game.shown + Math.max(game.best, 500) * 2.2 * dt);
-    for (i = popups.length - 1; i >= 0; i--) {
-      popups[i].t += dt;
-      if (popups[i].t > 1.5) popups.splice(i, 1);
+    // The snowballs with the points: they pop up, wait, and fly to the scoreboard.
+    for (i = badges.length - 1; i >= 0; i--) {
+      b = badges[i];
+      b.t += dt;
+      if (b.t > (b.zero ? 1.3 : 1.2)) {
+        if (!b.zero) {
+          game.credit = Math.min(game.total, game.credit + b.value);
+          game.bumpAt = game.time;
+          sfx.arrive();
+        }
+        badges.splice(i, 1);
+      }
     }
-    updateConfetti(dt);
+    for (i = flashes.length - 1; i >= 0; i--) {
+      flashes[i].t += dt;
+      if (flashes[i].t > 0.9) flashes.splice(i, 1);
+    }
+    // The scoreboard counts up to the points it has received.
+    if (game.shown < game.credit) game.shown = Math.min(game.credit, game.shown + Math.max(game.best, 500) * 2.6 * dt);
+    updateSparks(dt);
+    updateFlakes(dt);
   }
 
   // ------------------------------------------------------------------
@@ -1010,6 +1190,47 @@
       paint(c, COL.puck, INK, 18);
     }
     c.restore();
+  }
+  // The puck from the full picture, for the places where it is shown big.
+  function drawBigPuck(c, x, y, d) {
+    if (art.puck) c.drawImage(art.puck, x - d / 2, y - d / 2, d, d * PUCK_H / PUCK_W);
+    else { circle(c, x, y, d / 2 - 9); paint(c, COL.puck, INK, d * 0.08); }
+  }
+
+  // The snow that falls behind the board, in screen pixels.
+  function drawFlakes(c) {
+    var unit = Math.min(view.w, view.h);
+    c.fillStyle = COL.snow;
+    c.globalAlpha = 0.85;
+    c.beginPath();
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i], x = (f.x + Math.sin(game.time * f.sway + f.ph) * 0.012) * view.w, y = f.y * view.h;
+      c.moveTo(x + f.r * unit, y);
+      c.arc(x, y, f.r * unit, 0, TAU);
+    }
+    c.fill();
+    c.globalAlpha = 1;
+  }
+
+  // A slot lights up when a puck lands in it.
+  function drawFlashes(c) {
+    for (var i = 0; i < flashes.length; i++) {
+      var f = flashes[i], u = f.t / 0.9, sides = slotSides(f.slot);
+      var a = (f.zero ? 0.3 : 0.62) * (1 - u) * (0.55 + 0.45 * Math.cos(f.t * 22));
+      c.fillStyle = f.top ? 'rgba(255, 216, 74, ' + a.toFixed(3) + ')' : 'rgba(255, 255, 255, ' + a.toFixed(3) + ')';
+      c.fillRect(sides[0], GEO.rail[1] - 60, sides[1] - sides[0], GEO.floors[f.slot] - GEO.rail[1] + 60);
+    }
+  }
+
+  // A short tail behind the falling puck.
+  function drawTrail(c) {
+    for (var i = 0; i < trail.length - 1; i++) {
+      var u = (i + 1) / trail.length;
+      c.globalAlpha = 0.22 * u;
+      circle(c, trail[i].x, trail[i].y, R * (0.45 + 0.45 * u));
+      paint(c, COL.white, null, 0);
+    }
+    c.globalAlpha = 1;
   }
 
   // A peg that was just hit jumps a little.
@@ -1030,255 +1251,348 @@
     }
   }
 
-  // The puck that waits at the top, with a dotted line that shows where it will fall.
+  // An arrow head made of one bent line, pointing left (dir -1) or right (dir 1).
+  function chevron(c, x, y, a, dir, alpha) {
+    c.globalAlpha = alpha;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(x, y - a);
+    c.lineTo(x + dir * a * 0.72, y);
+    c.lineTo(x, y + a);
+    c.strokeStyle = INK;
+    c.lineWidth = 62;
+    c.stroke();
+    c.strokeStyle = COL.white;
+    c.lineWidth = 32;
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+  // The puck that waits at the top, in a beam of light that shows where it will fall.
   function drawAim(c) {
     if (game.state !== 'aim') return;
     var x = aimer.x, y = hoverY();
-    var from = y + R + 40, to = SETTINGS.rowTop - PEG_H / 2 - 40;
-    if (to - from > 30) {
+    var from = y, to = SETTINGS.rowTop + 420;
+    var g = c.createLinearGradient(0, from, 0, to);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    c.fillStyle = g;
+    c.fillRect(x - R * 0.92, from, R * 1.84, to - from);
+
+    // Arrow heads beside the puck. They slide out and back while the player waits.
+    var idle = game.time - game.lastAct;
+    var wave = idle > 2.2 || !game.played ? 0.5 + 0.5 * Math.sin(game.time * 5.5) : 0;
+    var gap = R + 105 + 34 * wave, a = 74;
+    if (x - gap - 190 > AIM_MIN - R - 150) {
+      chevron(c, x - gap, y, a, -1, 1);
+      chevron(c, x - gap - 104, y, a, -1, 0.45);
+    }
+    if (x + gap + 190 < AIM_MAX + R + 150) {
+      chevron(c, x + gap, y, a, 1, 1);
+      chevron(c, x + gap + 104, y, a, 1, 0.45);
+    }
+    // a soft ring, so the puck is easy to find
+    c.globalAlpha = 0.75 - 0.3 * wave;
+    circle(c, x, y, R + 22 + 12 * wave);
+    paint(c, null, COL.white, 16);
+    c.globalAlpha = 1;
+    drawPuck(c, x, y, 0, 1);
+
+    // The first hint of a turn: the puck asks for it in a speech bubble.
+    if (!game.played) {
+      var px = 124, tw = textWidth(c, SETTINGS.startMessage, px);
+      var bw = Math.min(tw + 180, GEO.w * 0.6), bh = 204;
+      var bx = clamp(x, AIM_MIN + bw / 2 - R, AIM_MAX - bw / 2 + R), by = y + R + 96 + Math.sin(game.time * 2.6) * 8;
+      c.lineJoin = 'round';
+      poly(c, [[clamp(x, bx - bw / 2 + 110, bx + bw / 2 - 110), by - 62], [bx - 70, by + 30], [bx + 70, by + 30]]);
+      paint(c, COL.white, INK, 26);
+      rr(c, bx - bw / 2, by, bw, bh, 92);
+      paint(c, COL.white, INK, 26);
+      poly(c, [[clamp(x, bx - bw / 2 + 110, bx + bw / 2 - 110), by - 44], [bx - 52, by + 26], [bx + 52, by + 26]]);
+      paint(c, COL.white, null, 0);
+      label(c, SETTINGS.startMessage, bx, by + bh / 2, px, COL.navy, bw - 150);
+    }
+  }
+
+  // The snowball with the points. It pops out of the slot and flies to the scoreboard.
+  function drawBadges(c) {
+    var spot = scoreSpot();
+    for (var i = 0; i < badges.length; i++) {
+      var b = badges[i], a = clamp(b.t / 0.25, 0, 1);
+      var fly = b.zero ? 0 : easeInOut(clamp((b.t - 0.75) / 0.45, 0, 1));
+      var x = lerp(b.x, spot.x, fly);
+      var y = lerp(b.y, spot.y, fly) - Math.sin(fly * Math.PI) * 280 - (b.zero ? 110 * easeOut(clamp(b.t, 0, 1)) : 0);
+      var k = backOut(a) * lerp(1, 0.28, fly), r = b.top ? 235 : (b.text.length > 4 ? 215 : 185);
       c.save();
-      c.strokeStyle = 'rgba(46, 104, 170, 0.75)';
+      c.translate(x, y);
+      c.scale(k, k);
+      if (b.zero) c.globalAlpha = 1 - clamp((b.t - 0.95) / 0.35, 0, 1);
+      c.lineJoin = 'round';
+      if (b.top) {                             // the top prize sits on a gold star
+        c.save();
+        c.rotate(game.time * 0.9);
+        starPath(c, 0, 0, r * 1.5, 0.76, 12);
+        paint(c, COL.gold, INK, 22);
+        c.restore();
+      }
+      circle(c, 0, 0, r);
+      paint(c, b.top ? COL.goldPale : (b.zero ? COL.grey : COL.white), INK, 24);
+      c.beginPath();                           // a little shade, so it reads as a ball
+      c.arc(0, 0, r - 40, 0.15 * Math.PI, 0.62 * Math.PI);
+      c.strokeStyle = b.top ? 'rgba(226, 165, 0, 0.45)' : 'rgba(116, 187, 214, 0.5)';
       c.lineWidth = 26;
       c.lineCap = 'round';
-      c.setLineDash([0.1, 66]);
-      c.lineDashOffset = -game.time * 120;
-      c.beginPath();
-      c.moveTo(x, from);
-      c.lineTo(x, to);
       c.stroke();
-      c.restore();
-    }
-    // Two arrows beside the puck. They beat while the player waits.
-    var idle = game.time - game.lastAct;
-    var beat = idle > 2.2 || !game.played ? 0.5 + 0.5 * Math.sin(game.time * 5.5) : 0;
-    var gap = R + 80 + 26 * beat, a = 72;
-    c.lineJoin = 'round';
-    if (x - gap - a > AIM_MIN - R) {
-      poly(c, [[x - gap - a, y], [x - gap, y - a], [x - gap, y + a]]);
-      paint(c, COL.white, INK, 20);
-    }
-    if (x + gap + a < AIM_MAX + R) {
-      poly(c, [[x + gap + a, y], [x + gap, y - a], [x + gap, y + a]]);
-      paint(c, COL.white, INK, 20);
-    }
-    drawPuck(c, x, y, 0, 1);
-    // The first hint.
-    if (!game.played) {
-      c.save();
-      c.translate(GEO.w / 2, SETTINGS.hoverY + R + 175);
-      c.rotate(Math.sin(game.time * 2.1) * 0.012);
-      drawText(c, SETTINGS.startMessage, 0, 0, 176, COL.white, INK, 42, GEO.w * 0.56);
+      label(c, b.text, 0, 0, b.top ? 140 : 132, COL.navy, r * 1.66);
       c.restore();
     }
   }
 
-  function drawPopups(c) {
-    for (var i = 0; i < popups.length; i++) {
-      var p = popups[i], a = clamp(p.t / 0.28, 0, 1), out = clamp((p.t - 1.15) / 0.35, 0, 1);
-      var size = p.top ? 330 : (p.zero ? 210 : 250);
-      c.save();
-      c.translate(p.x, p.y - 260 * easeOut(clamp(p.t / 1.2, 0, 1)));
-      c.scale(backOut(a), backOut(a));
-      c.globalAlpha = 1 - out;
-      drawText(c, p.text, 0, 0, size, p.top ? COL.gold : (p.zero ? COL.pale : COL.white), INK, size * 0.2);
-      c.restore();
-    }
-  }
-
-  function drawConfetti(c) {
-    for (var i = 0; i < confetti.length; i++) {
-      var p = confetti[i];
+  function drawSparks(c) {
+    for (var i = 0; i < sparks.length; i++) {
+      var p = sparks[i], k = Math.min(1, p.age / 0.1);
       c.save();
       c.translate(p.x, p.y);
       c.rotate(p.rot);
-      c.scale(1, Math.cos(p.flip));
-      c.fillStyle = p.col;
-      if (p.kind === 1) { starPath(c, 0, 0, p.w * 0.62, 0.5); c.fill(); }
-      else if (p.kind === 2) {
-        snowflakePath(c, 0, 0, p.w * 0.7);
-        c.strokeStyle = p.col;
-        c.lineWidth = Math.max(p.w * 0.14, 2 * UI);
+      c.scale(k, k);
+      c.globalAlpha = clamp((p.life - p.age) / 0.3, 0, 1);
+      if (p.kind === 0) {
+        starPath(c, 0, 0, p.size, 0.48, 5);
+        c.lineJoin = 'round';
+        paint(c, p.col, INK, p.size * 0.16);
+      } else {
+        snowflakePath(c, 0, 0, p.size);
         c.lineCap = 'round';
+        c.strokeStyle = INK;
+        c.lineWidth = p.size * 0.42;
+        c.stroke();
+        c.strokeStyle = p.col;
+        c.lineWidth = p.size * 0.2;
         c.stroke();
       }
-      else c.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
       c.restore();
     }
   }
 
-  // The "Play again" button of the end screen, in board units.
-  function againBox() { return { x: GEO.w / 2, y: GEO.h * 0.8, w: 372 * UI, h: 100 * UI }; }
+  // The results board at the end of a turn, in board units.
+  var PANEL = { w: 2900, h: 1960 };
+  function panelTop() { return GEO.h * 0.44 - PANEL.h / 2; }
+  function againBox() { return { x: GEO.w / 2, y: panelTop() + PANEL.h + 290, w: 1700, h: 440 }; }
 
-  // The end of a turn: the score, a message and the "Play again" button.
-  function drawWin(c) {
+  function drawResults(c) {
     var s = game.state;
-    if (s !== 'win' && s !== 'winOut') {
-      if (confetti.length) drawConfetti(c);
-      return;
-    }
-    var t = game.t;
+    if (s !== 'win' && s !== 'winOut') return;
+    var t = game.t, i;
     var out = s === 'winOut' ? easeInOut(clamp(t / 0.45, 0, 1)) : 0;
-    var fade = s === 'win' ? clamp(t / 0.3, 0, 1) : 1 - out;
-    var cx = GEO.w / 2, cy = GEO.h * 0.5;
-
-    // dark veil over the whole screen
+    var fade = s === 'win' ? clamp(t / 0.35, 0, 1) : 1 - out;
+    var far = panelTop() + PANEL.h + 700;
+    // The board frosts over, and the results board drops in from above.
     c.save();
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = 'rgba(28, 40, 92, ' + (0.78 * fade).toFixed(3) + ')';
+    c.fillStyle = 'rgba(' + COL.frost + ', ' + (0.66 * fade).toFixed(3) + ')';
     c.fillRect(0, 0, canvas.width, canvas.height);
     c.restore();
+    var dy = s === 'win' ? (backOut(clamp(t / 0.6, 0, 1)) - 1) * far : -out * far;
+    var cx = GEO.w / 2, x = cx - PANEL.w / 2, y = panelTop() + dy;
 
     c.save();
-    c.globalAlpha = fade;
-    // rays behind the score
-    c.save();
-    c.translate(cx, cy);
-    c.rotate(game.time * 0.28);
-    for (var i = 0; i < 12; i++) {
-      c.rotate(TAU / 12);
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.lineTo(2600 * UI, -342 * UI);
-      c.lineTo(2600 * UI, 342 * UI);
-      c.closePath();
-      c.fillStyle = i % 2 ? 'rgba(255, 255, 255, 0.08)' : 'rgba(244, 229, 144, 0.16)';
-      c.fill();
+    c.lineJoin = 'round';
+    rr(c, x + 34, y + 52, PANEL.w, PANEL.h, 180);              // its shadow
+    paint(c, 'rgba(11, 16, 32, 0.2)', null, 0);
+    icePanel(c, x, y, PANEL.w, PANEL.h, 180, 32);
+    rr(c, x + 112, y + 112, PANEL.w - 224, PANEL.h - 224, 112);
+    paint(c, COL.navy, INK, 22);
+    snowCap(c, x + 150, y + 4, PANEL.w - 300, 104, 28);
+
+    label(c, game.winMsg, cx, y + 392, 232, COL.white, PANEL.w - 480);
+
+    // what each puck scored
+    var n = results.length;
+    for (i = 0; i < n; i++) {
+      var a = s === 'winOut' ? 1 : clamp((t - 0.7 - i * 0.28) / 0.25, 0, 1);
+      if (a <= 0) continue;
+      var tx = cx + (i - (n - 1) / 2) * 660, ty = y + 800, k = backOut(a), v = results[i];
+      c.save();
+      c.translate(tx, ty);
+      c.scale(k, k);
+      drawBigPuck(c, 0, 0, 290);
+      label(c, v > 0 ? '+' + v : '0', 0, 262, 150, v > 0 && v === game.best ? COL.gold : (v === 0 ? COL.grey : COL.led), 600);
+      c.restore();
     }
+
+    // the total, on its own little screen
+    rr(c, cx - 1140, y + 1270, 2280, 462, 92);
+    paint(c, COL.deep, INK, 18);
+    var count = s === 'winOut' ? 1 : easeOut(clamp((t - 1.65) / 0.85, 0, 1));
+    var done = s === 'winOut' || t > 2.5;
+    label(c, SETTINGS.totalLabel, cx - 1010, y + 1501, 168, COL.ice, 800, 'left');
+    drawLed(c, game.total * count, cx + 1010 - ledWidth(300, 5), y + 1351, 300, 5,
+      done && game.total > 0 ? COL.gold : COL.led);
     c.restore();
 
-    // message
-    var a = clamp((t - 0.15) / 0.45, 0, 1);
-    if (s === 'winOut') a = 1;
-    if (a > 0) {
-      c.save();
-      c.translate(cx, GEO.h * 0.15);
-      c.rotate(Math.sin(t * 2.1) * 0.025);
-      c.scale(backOut(a), backOut(a));
-      drawText(c, game.winMsg, 0, 7 * UI, 80 * UI, null, INK, 22 * UI, GEO.w * 0.86);
-      drawText(c, game.winMsg, 0, 0, 80 * UI, COL.white, INK, 15 * UI, GEO.w * 0.86);
-      c.restore();
-    }
-    // the score, counting up
-    var b = clamp((t - 0.35) / 0.4, 0, 1);
-    if (s === 'winOut') b = 1;
-    if (b > 0) {
-      var n = Math.round(game.total * easeOut(clamp((t - 0.45) / 0.9, 0, 1)));
-      if (s === 'winOut') n = game.total;
-      drawText(c, SETTINGS.totalLabel, cx, GEO.h * 0.315, 38 * UI, COL.white, INK, 9 * UI, GEO.w * 0.7);
-      c.save();
-      c.translate(cx, GEO.h * 0.515);
-      c.scale(backOut(b), backOut(b));
-      drawText(c, String(n), 0, 8 * UI, 132 * UI, null, INK, 30 * UI, GEO.w * 0.8);
-      drawText(c, String(n), 0, 0, 132 * UI, game.total > 0 ? COL.gold : COL.white, INK, 20 * UI, GEO.w * 0.8);
-      c.restore();
-    }
-    // play again button
-    var g = clamp((t - game.againAt) / 0.35, 0, 1);
-    if (s === 'winOut') g = 1;
+    // the Play again button, under the board
+    var g = s === 'winOut' ? 1 : clamp((t - game.againAt) / 0.35, 0, 1);
     if (g > 0) {
       var box = againBox();
-      var k = backOut(g) * (1 + 0.03 * Math.sin(t * 5));
-      var down = holding('again') ? 5 * UI : 0;
+      var kb = backOut(g) * (1 + 0.025 * Math.sin(t * 5));
+      var down = holding('again') ? 24 : 0;
       c.save();
-      c.translate(box.x, box.y);
-      c.scale(k, k);
-      rr(c, -box.w / 2, -box.h / 2 + 9 * UI, box.w, box.h, box.h / 2);
-      paint(c, COL.goDark, INK, 6 * UI);
-      rr(c, -box.w / 2, -box.h / 2 + down, box.w, box.h, box.h / 2);
-      paint(c, COL.go, INK, 6 * UI);
-      drawText(c, SETTINGS.againLabel, 0, 3 * UI + down, 50 * UI, COL.white, INK, 10 * UI, box.w - 70 * UI);
+      c.translate(box.x, box.y + dy);
+      c.scale(kb, kb);
+      c.lineJoin = 'round';
+      rr(c, -box.w / 2, -box.h / 2 + 46, box.w, box.h, 130);
+      paint(c, COL.goldDark, INK, 30);
+      rr(c, -box.w / 2, -box.h / 2 + down, box.w, box.h, 130);
+      paint(c, COL.gold, INK, 30);
+      c.save();
+      rr(c, -box.w / 2, -box.h / 2 + down, box.w, box.h, 130);
+      c.clip();
+      c.fillStyle = 'rgba(255, 255, 255, 0.4)';
+      c.fillRect(-box.w / 2, -box.h / 2 + down, box.w, box.h * 0.32);
+      c.restore();
+      rr(c, -box.w / 2, -box.h / 2 + down, box.w, box.h, 130);
+      paint(c, null, INK, 30);
+      // a round arrow, then the words
+      var ix = -box.w / 2 + 240, iy = down, ir = 92;
+      c.lineCap = 'round';
+      c.strokeStyle = COL.navy;
+      c.lineWidth = 40;
+      c.beginPath();
+      var end = 1.72 * Math.PI;
+      c.arc(ix, iy, ir, 0.22 * Math.PI, end);
+      c.stroke();
+      var ex = Math.cos(end), ey = Math.sin(end);            // the head points along the circle
+      var ax = ix + ex * ir - (-ey) * 6, ay = iy + ey * ir - ex * 6;
+      poly(c, [[ax + ex * 74, ay + ey * 74], [ax - ex * 74, ay - ey * 74], [ax - ey * 104, ay + ex * 104]]);
+      paint(c, COL.navy, COL.navy, 14);
+      label(c, SETTINGS.againLabel, 140, down, 196, COL.navy, box.w - 520);
       c.restore();
     }
-    c.restore();
-    drawConfetti(c);
-  }
-  function holding(role) {
-    for (var id in pointers) if (pointers[id] === role) return true;
-    return false;
   }
 
-  // The strip along the top, in screen pixels: the pucks that are left and the score.
+  // The strip along the top, in screen pixels: the tray with the pucks and the scoreboard.
   function drawHud(c) {
-    var h = view.hud, k = h.u / 60, i;
+    var h = view.hud, t = h.tray, d = h.disp, i;
     c.lineJoin = 'round';
     c.lineCap = 'round';
 
-    // the pucks of this turn: the ones still to drop are bright
-    var cy = h.m + h.u / 2;
+    // The tray. A hole is empty when its puck has been dropped.
+    icePanel(c, t.x, t.y, t.w, t.h, t.h / 2, h.lw);
     for (i = 0; i < SETTINGS.pucks; i++) {
-      var px = h.puckX + i * h.puckStep, used = i >= game.left;
-      c.save();
-      c.globalAlpha = used ? 0.28 : 1;
-      if (sprite.puck) c.drawImage(sprite.puck, px - h.d / 2, cy - h.d / 2, h.d, h.d * PUCK_H / PUCK_W);
-      else { circle(c, px, cy, h.d / 2 - 2 * k); paint(c, COL.puck, INK, 3.5 * k); }
-      c.restore();
+      var px = t.x + t.h / 2 + i * t.step, py = t.y + t.h / 2;
+      circle(c, px, py, t.d / 2);
+      paint(c, 'rgba(18, 36, 74, 0.34)', null, 0);
+      if (i < game.left) {
+        if (sprite.puck) c.drawImage(sprite.puck, px - t.d / 2, py - t.d / 2, t.d, t.d * PUCK_H / PUCK_W);
+        else { circle(c, px, py, t.d / 2 - h.lw / 2); paint(c, COL.puck, INK, h.lw); }
+      }
     }
 
-    // the score, in the middle of the room that is left
-    var left = h.puckX + (SETTINGS.pucks - 0.5) * h.puckStep + h.m;
-    var right = (h.full ? h.full.x : h.sound.x) - h.u / 2 - h.m;
-    var room = right - left;
-    if (room > 60) {
-      var mid = clamp(view.w / 2, left + room / 2 - Math.max(0, room / 2 - h.u * 2.4), right - room / 2 + Math.max(0, room / 2 - h.u * 2.4));
-      drawText(c, SETTINGS.scoreLabel + '  ' + Math.round(game.shown), mid, cy + 1.5 * k, 31 * k, COL.white, INK, 7.5 * k, room - 8);
-    }
+    // The scoreboard: an ice frame around a dark screen with lit digits.
+    icePanel(c, d.x, d.y, d.w, d.h, d.h * 0.28, h.lw);
+    rr(c, d.x + d.pad, d.y + d.pad, d.w - 2 * d.pad, d.h - 2 * d.pad, d.h * 0.18);
+    paint(c, COL.navy, INK, h.lw * 0.7);
+    snowCap(c, d.x + d.w * 0.1, d.y + h.lw * 0.2, d.w * 0.8, h.u * 0.085, h.lw * 0.85);
+    if (d.label) label(c, SETTINGS.scoreLabel, d.x + d.pad * 2.5, d.y + d.h / 2, d.h * 0.27, COL.ice, d.ledX - d.x - d.pad * 3.6, 'left');
+    var lit = game.time - game.bumpAt < 0.16 ? COL.white : COL.led;      // a blink when points arrive
+    drawLed(c, game.shown, d.ledX, d.ledY, d.ledH, 5, lit);
   }
-  // The two corner buttons.
-  function drawButtons(c) {
-    var h = view.hud, k = h.u / 60, q, i;
+  // A pennant that hangs from the top edge of the screen and sways a little.
+  // It leaves the canvas ready for the picture on it: the caller draws the
+  // picture in a box of 60 around the middle, then calls c.restore().
+  function pennant(c, b, phase, bright, pressed) {
+    var h = view.hud, w = b.w, top = -h.lw * 3, notch = b.h * 0.2, hem = b.h * 0.12;
+    function shape() {
+      c.beginPath();
+      c.moveTo(-w / 2, top);
+      c.lineTo(w / 2, top);
+      c.lineTo(w / 2, b.h);
+      c.lineTo(0, b.h - notch);
+      c.lineTo(-w / 2, b.h);
+      c.closePath();
+    }
+    c.save();
+    c.translate(b.x, 0);
+    c.rotate(Math.sin(game.time * 1.4 + phase) * 0.028);
+    if (pressed) c.translate(0, h.u * 0.06);
     c.lineJoin = 'round';
     c.lineCap = 'round';
-
-    // sound button
-    q = h.sound;
-    circle(c, q.x, q.y, q.r - 2 * k);
-    paint(c, COL.white, INK, 3.5 * k);
+    shape();
+    paint(c, bright ? COL.ice : COL.grey, null, 0);
     c.save();
-    c.translate(q.x, q.y);
-    c.scale(k, k);
-    poly(c, [[-15, -6], [-8, -6], [1, -14], [1, 14], [-8, 6], [-15, 6]]);
-    paint(c, INK, INK, 2);
-    c.strokeStyle = INK;
-    c.lineWidth = 3.6;
-    if (snd.on) {
+    shape();
+    c.clip();
+    c.fillStyle = COL.navy;                          // the hem it hangs from
+    c.fillRect(-w / 2, top, w, hem - top);
+    c.fillStyle = 'rgba(255, 255, 255, 0.45)';       // light under the hem
+    c.fillRect(-w / 2, hem, w, b.h * 0.14);
+    c.fillStyle = 'rgba(30, 100, 150, 0.2)';         // shade along one side
+    c.fillRect(w * 0.3, hem, w * 0.2, b.h);
+    c.restore();
+    shape();
+    paint(c, null, INK, h.lw);
+    c.beginPath();
+    c.moveTo(-w / 2, hem);
+    c.lineTo(w / 2, hem);
+    paint(c, null, INK, h.lw * 0.7);
+    c.translate(0, b.y);
+    c.scale(h.u / 60, h.u / 60);
+  }
+  // One music note head, a tilted oval.
+  function noteHead(c, x, y) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(-0.42);
+    c.scale(1, 0.72);
+    circle(c, 0, 0, 7.4);
+    c.fill();
+    c.restore();
+  }
+  // The two pennants: music notes for the sound, two arrows for full screen.
+  function drawButtons(c) {
+    var h = view.hud, q, d;
+
+    // sound: two notes joined by a beam, crossed out when the sound is off
+    q = h.sound;
+    pennant(c, q, 0, snd.on, holding('sound'));
+    c.translate(-4, 1);
+    c.fillStyle = COL.navy;
+    c.globalAlpha = snd.on ? 1 : 0.42;
+    noteHead(c, -8, 13);
+    noteHead(c, 13, 8.5);
+    c.fillRect(-4.6, -12.5, 3.6, 25);
+    c.fillRect(16.4, -17, 3.6, 25);
+    poly(c, [[-4.6, -12.5], [20, -17.8], [20, -10.2], [-4.6, -4.9]]);
+    c.fill();
+    c.globalAlpha = 1;
+    if (!snd.on) {
       c.beginPath();
-      c.arc(2, 0, 8, -0.95, 0.95);
-      c.stroke();
-      c.beginPath();
-      c.arc(2, 0, 14.5, -0.95, 0.95);
-      c.stroke();
-    } else {
-      c.beginPath();
-      c.moveTo(8, -6);
-      c.lineTo(18, 6);
-      c.moveTo(18, -6);
-      c.lineTo(8, 6);
-      c.stroke();
+      c.moveTo(-13, 20);
+      c.lineTo(23, -20);
+      paint(c, null, COL.grey, 10.5);
+      paint(c, null, COL.navy, 5.2);
     }
     c.restore();
 
-    // full screen button
+    // full screen: two arrows that point out to the corners, or back in
     q = h.full;
     if (q) {
       var inFs = fsActive();
-      circle(c, q.x, q.y, q.r - 2 * k);
-      paint(c, COL.white, INK, 3.5 * k);
-      c.save();
-      c.translate(q.x, q.y);
-      c.scale(k, k);
-      c.strokeStyle = INK;
-      c.lineWidth = 3.8;
-      for (i = 0; i < 4; i++) {
-        var sx = i === 0 || i === 3 ? -1 : 1, sy = i < 2 ? -1 : 1;
+      pennant(c, q, 1.7, true, holding('full'));
+      c.strokeStyle = COL.navy;
+      c.lineWidth = 4.8;
+      for (d = -1; d <= 1; d += 2) {                 // d is 1 for the arrow to the top right
         c.beginPath();
+        c.moveTo(d * 3.5, -d * 3.5);
+        c.lineTo(d * 15.5, -d * 15.5);
         if (inFs) {
-          c.moveTo(sx * 5, sy * 13);
-          c.lineTo(sx * 5, sy * 5);
-          c.lineTo(sx * 13, sy * 5);
+          c.moveTo(d * 3.5, -d * 14);
+          c.lineTo(d * 3.5, -d * 3.5);
+          c.lineTo(d * 14, -d * 3.5);
         } else {
-          c.moveTo(sx * 13, sy * 5);
-          c.lineTo(sx * 13, sy * 13);
-          c.lineTo(sx * 5, sy * 13);
+          c.moveTo(d * 5, -d * 15.5);
+          c.lineTo(d * 15.5, -d * 15.5);
+          c.lineTo(d * 15.5, -d * 5);
         }
         c.stroke();
       }
@@ -1317,11 +1631,17 @@
     var c = ctx, i;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalAlpha = 1;
-    c.drawImage(back, 0, 0);
+    c.drawImage(sky, 0, 0);
+    useScreen(c);
+    drawFlakes(c);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(boardLayer, view.bx, view.by);
 
     useBoard(c);
     c.lineJoin = 'round';
     c.lineCap = 'round';
+    drawFlashes(c);
+    drawTrail(c);
     for (i = 0; i < rest.length; i++) drawPuck(c, rest[i].x, rest[i].y, rest[i].angle, 1);
     if (puck) drawPuck(c, puck.x, puck.y, puck.angle, 1);
     drawPegHits(c);
@@ -1334,12 +1654,13 @@
     }
     if (DEBUG) drawDebug(c);
     drawAim(c);
-    drawPopups(c);
 
     useScreen(c);
     drawHud(c);
     useBoard(c);
-    drawWin(c);
+    drawBadges(c);
+    drawResults(c);
+    drawSparks(c);
     useScreen(c);
     drawButtons(c);
   }
@@ -1402,15 +1723,14 @@
   function boot() {
     canvas = document.getElementById('game');
     ctx = canvas.getContext('2d', { alpha: false });
-    pickFont();
     buildBoard();
     PEG_W = GEO.peg.w * SETTINGS.pegScale;
     PEG_H = GEO.peg.h * SETTINGS.pegScale;
     PUCK_W = GEO.puck.w * SETTINGS.puckSize / GEO.puck.drawW;
     PUCK_H = GEO.puck.h * SETTINGS.puckSize / GEO.puck.drawW;
-    UI = GEO.w / 840;
     aimer.x = (AIM_MIN + AIM_MAX) / 2;
     for (var v = 0; v < SETTINGS.slotValues.length; v++) game.best = Math.max(game.best, SETTINGS.slotValues[v]);
+    makeFlakes();
     bindInput();
 
     var started = false;

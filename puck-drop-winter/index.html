@@ -351,6 +351,7 @@
     led: '#8CF0FF', ledGlow: 'rgba(140, 240, 255, 0.24)', ledOff: 'rgba(140, 240, 255, 0.11)',
     gold: '#FFD84A', goldDark: '#E2A500', goldPale: '#FFF3B8',
     white: '#FFFFFF', grey: '#B9CBE0',
+    off: '#E0364C',                                // the line through the notes when the sound is off (the red line of a rink)
     frost: '232, 246, 255',                        // the veil behind the results board (red, green, blue)
     puck: '#168ED0'
   };
@@ -746,22 +747,29 @@
   } catch (err) { /* storage can be blocked, the default is fine */ }
 
   // Browsers only allow sound after the player touches something.
+  // They can also put the sound to sleep later (another tab or app, a phone call,
+  // a locked screen), so every touch and every key wakes it again.
   function unlockAudio() {
     if (!AudioCtor) return;
     try {
+      if (snd.ctx && snd.ctx.state === 'closed') snd.ctx = null;       // the browser took it away, make a new one
       if (!snd.ctx) {
         snd.ctx = new AudioCtor();
         snd.out = snd.ctx.createGain();
         snd.out.gain.value = snd.on ? 0.6 : 0;
         snd.out.connect(snd.ctx.destination);
       }
-      if (snd.ctx.state === 'suspended') {
-        var wake = snd.ctx.resume();
-        if (wake && wake.catch) wake.catch(function () {});
-      }
     } catch (err) {
       snd.ctx = null;
       AudioCtor = null;
+      return;
+    }
+    // Asleep is called 'suspended', or 'interrupted' on an iPad, an iPhone and a Mac.
+    if (snd.ctx.state && snd.ctx.state !== 'running' && snd.ctx.resume) {
+      try {
+        var wake = snd.ctx.resume();
+        if (wake && wake.catch) wake.catch(function () {});
+      } catch (err2) { /* the next touch tries again */ }
     }
   }
   function beep(freq, delay, dur, type, vol, slideTo) {
@@ -993,6 +1001,7 @@
     window.addEventListener('blur', releaseAll);
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) releaseAll();
+      else if (snd.ctx) unlockAudio();               // back on the page: wake the sound if the browser lets us
     });
     var ask = function () { needResize = true; };
     window.addEventListener('resize', ask);
@@ -1625,7 +1634,7 @@
     pennant(c, q, 0, snd.on, holding('sound'));
     c.translate(-4, 1);
     c.fillStyle = COL.navy;
-    c.globalAlpha = snd.on ? 1 : 0.42;
+    c.globalAlpha = snd.on ? 1 : 0.5;
     noteHead(c, -8, 13);
     noteHead(c, 13, 8.5);
     c.fillRect(-4.6, -12.5, 3.6, 25);
@@ -1637,8 +1646,8 @@
       c.beginPath();
       c.moveTo(-13, 20);
       c.lineTo(23, -20);
-      paint(c, null, COL.grey, 10.5);
-      paint(c, null, COL.navy, 5.2);
+      paint(c, null, COL.white, 12.5);
+      paint(c, null, COL.off, 7);
     }
     c.restore();
 

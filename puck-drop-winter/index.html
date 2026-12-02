@@ -169,17 +169,24 @@
 
     // Pegs. A row with a peg above every post takes turns with a row whose
     // pegs stand above the middle of the slots. The last row is above the
-    // posts, so a puck that leaves it falls straight into a slot. The rows
-    // above the slots have no peg at their two ends: the teeth of the ice
-    // walls do that job.
-    var cols = [], mids = [];
-    for (i = 0; i < GEO.posts.length; i++) cols.push(GEO.posts[i].x0);
-    for (i = 0; i + 1 < cols.length; i++) mids.push((cols[i] + cols[i + 1]) / 2);
+    // posts, so a puck that leaves it falls straight into a slot.
+    // The rows above the slots are one peg longer at each end. Those two
+    // pegs stand in the lane between a wall and the first column of pegs.
+    // Without them a puck dropped at the far left or right would fall
+    // straight down that lane. `side` says where the field is from such a
+    // peg: 1 for the peg beside the left wall, -1 beside the right wall.
+    var cols = [], mids = [], n = GEO.posts.length;
+    for (i = 0; i < n; i++) cols.push(GEO.posts[i].x0);
+    mids.push(cols[0] - (cols[1] - cols[0]) / 2);
+    for (i = 0; i + 1 < n; i++) mids.push((cols[i] + cols[i + 1]) / 2);
+    mids.push(cols[n - 1] + (cols[n - 1] - cols[n - 2]) / 2);
     for (j = 0; j < SETTINGS.rows; j++) {
       var y = SETTINGS.rows > 1 ? lerp(SETTINGS.rowTop, SETTINGS.rowBottom, j / (SETTINGS.rows - 1)) : SETTINGS.rowBottom;
-      var xs = (SETTINGS.rows - 1 - j) % 2 === 0 ? cols : mids;
+      var long = (SETTINGS.rows - 1 - j) % 2 === 1;
+      var xs = long ? mids : cols;
       for (i = 0; i < xs.length; i++) {
-        var peg = { x: xs[i], y: y, r: pr, h: ph, row: j, col: i, hit: -9 };
+        var peg = { x: xs[i], y: y, r: pr, h: ph, row: j, col: i, hit: -9,
+          side: long && i === 0 ? 1 : (long && i === xs.length - 1 ? -1 : 0) };
         pegs.push(peg);
         addShape('peg', peg.x, y - ph, peg.x, y + ph, pr, peg);
       }
@@ -269,8 +276,13 @@
       p.vx = nx * vn + tx * vt;
       p.vy = ny * vn + ty * vt;
     }
-    // A puck that balances on a round top is tipped off.
-    if (round && ny < -0.9 && Math.abs(vt) < 140) {
+    var side = s.ref && s.ref.side ? s.ref.side : 0;
+    if (side) {
+      // A peg beside a wall. A puck that lies on it and leans on the wall would
+      // stay there, so it is always pushed over the peg, into the field.
+      if (ny < -0.25 && nx * side < 0.4) p.vx += side * 40;
+    } else if (round && ny < -0.9 && Math.abs(vt) < 140) {
+      // A puck that balances on a round top is tipped off.
       p.vx += (nx > 0.02 ? 1 : (nx < -0.02 ? -1 : (rnd() < 0.5 ? -1 : 1))) * 30;
     }
     p.spin += (vt / p.r - p.spin) * 0.35;      // it rolls along what it touches

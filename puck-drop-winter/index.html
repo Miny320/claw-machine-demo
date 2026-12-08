@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#27488A">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="description" content="Winter puck drop reward game. Move the puck, let it go, and watch it bounce down to a prize slot.">
-<title>Winter Puck Drop</title>
+<meta name="description" content="The Drop Zone, a winter reward game. Move the puck, let it go, and watch it bounce down to a prize slot.">
+<title>The Drop Zone</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='27' fill='%23168ED0' stroke='%23000' stroke-width='6'/%3E%3Cpath d='M32 17 V47 M19 24.5 L45 39.5 M45 24.5 L19 39.5' fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   html, body {
@@ -49,13 +49,13 @@
 </style>
 </head>
 <body>
-<canvas id="game" tabindex="0" role="application" aria-label="Puck drop game. Use the left and right arrow keys to move the puck. Press the space bar to drop it.">Your browser cannot show this game.</canvas>
+<canvas id="game" tabindex="0" role="application" aria-label="The Drop Zone, a puck drop game. Use the left and right arrow keys to move the puck. Press the space bar to drop it.">Your browser cannot show this game.</canvas>
 <noscript><p>This game needs JavaScript to run.</p></noscript>
 
 <script>
 /*
-  Winter Puck Drop
-  ----------------
+  The Drop Zone (Winter)
+  ----------------------
   One file, no libraries, no downloads. Everything is drawn on a canvas.
   The pictures and the font are stored at the very bottom of this file.
 
@@ -86,6 +86,9 @@
     moveSpeed: 2600,          // puck speed with the arrow keys (board units per second)
     moveAccel: 13000,         // how quickly it speeds up and stops
     sound: true,              // sound is on at the start (the player can mute it)
+    // The name of the game. It is written beside the scoreboard, or above the
+    // board on a tall screen. Leave it empty ('') to show no name.
+    title: 'THE DROP ZONE',
     startMessage: 'Slide me, then let go!',     // the puck says this before the first drop of a turn
     scoreLabel: 'SCORE',
     totalLabel: 'TOTAL',
@@ -686,13 +689,28 @@
     if (dw > room) { withLabel = false; dw = u * 2.5; }
     if (dw > room) { k = Math.max(0.3, room / dw); dw *= k; ledH *= k; }
     var dh = u * (k < 1 ? Math.max(0.55, k) : 1);
-    var gx = (w - tw - gap - dw) / 2;
+    // The name of the game. On a wide screen it stands in the strip, left of the
+    // tray. On a tall screen there is no room for it there, but there is free sky
+    // between the strip and the board, so it is written there, bigger.
+    var title = null, name = SETTINGS.title || '', nameGap = gap * 2.2;
+    var skyAbove = (h - strip - pad - GEO.h * s) / 2;
+    if (name) {
+      var npx = u * 0.5, nw = textWidth(ctx, name, npx);
+      if (withLabel && k === 1 && nw + nameGap <= room - dw) {
+        title = { px: npx, w: nw, inStrip: true };
+      } else if (skyAbove >= u * 0.7) {
+        title = { x: w / 2, y: strip + skyAbove * 0.5, px: Math.min(skyAbove * 0.46, u * 1.15), maxW: w * 0.84, align: 'center', inStrip: false };
+      }
+    }
+    var lead = title && title.inStrip ? title.w + nameGap : 0;
+    var gx = (w - lead - tw - gap - dw) / 2 + lead;
+    if (lead) { title.x = gx - lead; title.y = cy; title.maxW = title.w + 2; title.align = 'left'; }
     var tray = { x: gx, y: cy - th / 2, w: tw, h: th, d: d, step: step };
     var dcx = gx + tw + gap + dw / 2;
     var padIn = dh * 0.14;
     var disp = { x: dcx - dw / 2, y: cy - dh / 2, w: dw, h: dh, pad: padIn, label: withLabel,
       ledH: ledH, ledX: dcx + dw / 2 - padIn * 2.4 - ledWidth(ledH, 5), ledY: cy - ledH / 2 };
-    view.hud = { u: u, m: m, strip: strip, lw: lw, tray: tray, sound: sound, full: full, disp: disp };
+    view.hud = { u: u, m: m, strip: strip, lw: lw, tray: tray, sound: sound, full: full, disp: disp, title: title };
     buildLayers();
   }
 
@@ -1600,6 +1618,9 @@
     var h = view.hud, t = h.tray, d = h.disp, i;
     c.lineJoin = 'round';
     c.lineCap = 'round';
+
+    // The name of the game.
+    if (h.title) label(c, SETTINGS.title, h.title.x, h.title.y, h.title.px, COL.white, h.title.maxW, h.title.align);
 
     // The tray. A hole is empty when its puck has been dropped.
     icePanel(c, t.x, t.y, t.w, t.h, t.h / 2, h.lw);

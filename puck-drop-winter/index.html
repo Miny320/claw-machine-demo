@@ -647,6 +647,51 @@
     return c;
   }
 
+  // The left edge of the board picture, row by row from the top (board units),
+  // measured once when the pictures have loaded. The sign uses it to sit in the
+  // free corner above the board without covering it.
+  var EDGE_STEP = 16;
+  var edgeL = null;
+  function measureBoardEdge() {
+    edgeL = null;
+    if (!art.board) return;
+    try {
+      var cw = Math.round(GEO.w / EDGE_STEP), ch = Math.round(GEO.h / EDGE_STEP);
+      var c = document.createElement('canvas');
+      c.width = cw;
+      c.height = ch;
+      var x = c.getContext('2d');
+      x.drawImage(art.board, 0, 0, cw, ch);
+      var px = x.getImageData(0, 0, cw, ch).data, rows = [], r, i;
+      for (r = 0; r < ch; r++) {
+        for (i = 0; i < cw && px[(r * cw + i) * 4 + 3] < 40; i++) { /* walk right to the drawing */ }
+        rows.push(Math.max(0, i - 1) * GEO.w / cw);        // one step early, to be safe
+      }
+      edgeL = rows;
+    } catch (err) { edgeL = null; }                       // then the sign stays in the strip
+  }
+  // The left edge of the board on the screen at the screen height y.
+  function boardLeftAt(y) {
+    var row = (y - view.oy) / view.s / EDGE_STEP;
+    if (row < -0.5) return Infinity;                      // above the board
+    var i = Math.max(0, Math.floor(row)), j = Math.min(edgeL.length - 1, i + 1);
+    if (i >= edgeL.length) return view.ox;
+    return view.ox + Math.min(edgeL[i], edgeL[j]) * view.s;
+  }
+  // The biggest place for the sign in the top left corner, between x0 and x1,
+  // from the height y0 down, that keeps `margin` away from the board.
+  // Says null when it cannot be taller than hMin there.
+  function signInCorner(x0, x1, y0, hMin, hMax, ratio, margin) {
+    if (!edgeL || x1 - x0 < hMin * ratio) return null;
+    for (var hS = Math.floor(hMax); hS > hMin; hS -= 2) {
+      var right = x1;
+      for (var y = y0; y <= y0 + hS && right - x0 >= hS * ratio; y += 2) right = Math.min(right, boardLeftAt(y) - margin);
+      var free = right - x0;
+      if (free >= hS * ratio) return { pic: true, w: hS * ratio, h: hS, x: x0 + (free - hS * ratio) / 2, y: y0, inStrip: false };
+    }
+    return null;
+  }
+
   function resize() {
     view.cw = canvas.clientWidth;
     view.ch = canvas.clientHeight;
@@ -699,11 +744,16 @@
     var sign = art.title, ratio = sign ? sign.naturalWidth / sign.naturalHeight : 0;
     if (sign) {
       var sh = strip - 2 * Math.max(3, m * 0.3), sw = sh * ratio;
-      if (withLabel && k === 1 && sw + nameGap <= room - dw) {
-        title = { pic: true, w: sw, h: sh, inStrip: true };
-      } else if (skyAbove >= u * 0.9) {
-        sh = Math.min(skyAbove * 0.86, w * 0.84 / ratio, u * 3.2);
+      if (skyAbove >= u * 0.9) {
+        // A tall screen: above the board, a little smaller than the free sky allows (client, 2026-12-14).
+        sh = Math.min(skyAbove * 0.72, w * 0.7 / ratio, u * 2.7);
         title = { pic: true, w: sh * ratio, h: sh, x: (w - sh * ratio) / 2, y: strip + (skyAbove - sh) / 2, inStrip: false };
+      } else if (withLabel && k === 1) {
+        // A wide screen: in the free sky of the top left corner, between the sound
+        // pennant and the board, as big as it fits there (client, 2026-12-14).
+        // The tray and the scoreboard then stay in the middle of the strip.
+        title = signInCorner(m + pw + m * 0.6, (w - tw - gap - dw) / 2 - nameGap, Math.max(4, m * 0.4), sh * 1.05, u * 2.3, ratio, m * 0.6);
+        if (!title && sw + nameGap <= room - dw) title = { pic: true, w: sw, h: sh, inStrip: true };
       }
     } else if (name) {
       var npx = u * 0.5, nw = textWidth(ctx, name, npx);
@@ -1906,6 +1956,7 @@
     function begin() {
       if (started) { needResize = true; return; }
       started = true;
+      measureBoardEdge();
       resize();
       needResize = false;
       render();
